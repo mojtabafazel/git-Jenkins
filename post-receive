@@ -1,0 +1,35 @@
+#!/bin/sh
+# post-receive for triggering Jenkins build
+# Ensure: this repo is BARE and this file is executable
+
+JENKINS_URL="http://192.168.0.144:8080"
+JOB_NAME="mavenjob"
+USER="admin"
+API_TOKEN="PUT-YOUR-TOKEN-HERE"
+
+# اگر نام جاب فاصله دارد، باید URL-encode شود (مثلاً My%20Job)
+JOB_PATH="job/${JOB_NAME}"
+
+# دریافت CSRF crumb
+CRUMB_JSON=$(curl -s -u "${USER}:${API_TOKEN}" "${JENKINS_URL}/crumbIssuer/api/json")
+CRUMB=$(printf "%s" "$CRUMB_JSON" | sed -n 's/.*"crumb":"\([^"]*\)".*/\1/p')
+CRUMB_FIELD=$(printf "%s" "$CRUMB_JSON" | sed -n 's/.*"crumbRequestField":"\([^"]*\)".*/\1/p')
+
+# اگر Jenkins بدون Crumb هم اجازه داد، متغیرهای خالی مشکلی ایجاد نمی‌کنند
+# ولی بهتر است هدر را فقط وقتی مقدار داریم بفرستیم:
+if [ -n "$CRUMB" ] && [ -n "$CRUMB_FIELD" ]; then
+  HDR="-H ${CRUMB_FIELD}:${CRUMB}"
+else
+  HDR=""
+fi
+
+# اگر Job پارامتر ندارد:
+curl -sS -u "${USER}:${API_TOKEN}" $HDR -X POST \
+  "${JENKINS_URL}/${JOB_PATH}/build?delay=0sec" \
+  -o /dev/null
+
+# اگر Job پارامتردار است، از buildWithParameters استفاده کن، مثلاً:
+# curl -sS -u "${USER}:${API_TOKEN}" $HDR -X POST \
+#   "${JENKINS_URL}/${JOB_PATH}/buildWithParameters?BRANCH=master"
+
+exit 0
